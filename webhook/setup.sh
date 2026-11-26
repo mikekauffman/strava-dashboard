@@ -14,7 +14,13 @@ read -rs GH_TOKEN; echo
 echo "Paste your Strava client secret:"
 read -rs STRAVA_SECRET; echo
 
-echo "→ Deploying Worker (a browser window may open to sign in to Cloudflare)…"
+echo "→ Checking Cloudflare sign-in…"
+if ! npx --yes wrangler@latest whoami 2>/dev/null | grep -qi 'associated with the email\|account id'; then
+  echo "→ Opening a browser to sign in to Cloudflare…"
+  npx --yes wrangler@latest login
+fi
+
+echo "→ Deploying Worker…"
 DEPLOY_OUT=$(npx --yes wrangler@latest deploy 2>&1 | tee /dev/stderr)
 URL=$(echo "$DEPLOY_OUT" | grep -oE 'https://[a-zA-Z0-9.-]+\.workers\.dev' | head -1)
 if [ -z "$URL" ]; then echo "Couldn't find the workers.dev URL in the output above."; exit 1; fi
