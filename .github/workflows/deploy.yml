@@ -1,0 +1,60 @@
+name: Refresh data and deploy
+
+on:
+  schedule:
+    - cron: '17 9 * * *'   # daily, ~4-5am Eastern
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Pull activities from Strava
+        env:
+          STRAVA_CLIENT_ID: ${{ secrets.STRAVA_CLIENT_ID }}
+          STRAVA_CLIENT_SECRET: ${{ secrets.STRAVA_CLIENT_SECRET }}
+          STRAVA_REFRESH_TOKEN: ${{ secrets.STRAVA_REFRESH_TOKEN }}
+        run: node scripts/fetch-strava.mjs
+
+      # Optional: if Strava rotated the refresh token and a GH_PAT secret exists,
+      # save the new token so tomorrow's run still works.
+      - name: Save rotated refresh token
+        env:
+          GH_TOKEN: ${{ secrets.GH_PAT }}
+        run: |
+          if [ -f .new_refresh_token ] && [ -n "$GH_TOKEN" ]; then
+            gh secret set STRAVA_REFRESH_TOKEN --repo "$GITHUB_REPOSITORY" < .new_refresh_token
+            echo "Updated STRAVA_REFRESH_TOKEN"
+          fi
+          rm -f .new_refresh_token
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

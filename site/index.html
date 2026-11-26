@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mike's Strava</title>
+<meta name="description" content="Every Strava activity since 2014, visualized.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M13 2 4 20h6l3-6 3 6h6z' fill='%23FC4C02'/><path d='M19 20l-3 6-3-6h-3l6 10 6-10z' fill='%23FC4C02' opacity='.6'/></svg>">
+<script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+<style>
+:root {
+  --orange: #FC4C02;
+  --bg: #0E0F11; --panel: #17191C; --border: #26292E; --fg: #F2F2F0; --muted: #9A9DA3; --empty: #23262B;
+  --grid: rgba(255,255,255,.06); --tip: #202328;
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+}
+@media (prefers-color-scheme: light) {
+  :root { --bg: #FAF9F7; --panel: #FFFFFF; --border: #E7E4DF; --fg: #1B1B1A; --muted: #6E6C68; --empty: #EEEBE6; --grid: rgba(0,0,0,.06); --tip: #FFFFFF; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--sans); font-size: 15px; line-height: 1.45; }
+main { max-width: 1120px; margin: 0 auto; padding: 28px 20px 60px; display: flex; flex-direction: column; gap: 22px; }
+.hero { position: relative; overflow: hidden; border: 1px solid var(--border); border-radius: 14px; padding: 34px 28px 30px;
+  background: radial-gradient(120% 140% at 100% 0%, rgba(252,76,2,.28), rgba(252,76,2,0) 55%), var(--panel); }
+.hero::after { content: ""; position: absolute; right: -60px; bottom: -80px; width: 260px; height: 260px; border-radius: 50%; border: 26px solid rgba(252,76,2,.10); }
+.eyebrow { font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--orange); font-weight: 600; }
+h1 { font-family: var(--serif); font-weight: 400; font-size: clamp(30px, 5vw, 48px); line-height: 1.08; margin: 8px 0 14px; }
+.big { font-family: var(--serif); font-size: clamp(52px, 11vw, 104px); line-height: .95; color: var(--orange); font-variant-numeric: tabular-nums; }
+.big-unit { font-size: 18px; color: var(--muted); margin-left: 8px; }
+.lede { color: var(--muted); max-width: 64ch; margin: 16px 0 0; }
+.lede b { color: var(--fg); font-weight: 600; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+.kpi, .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; }
+.kpi { padding: 14px 18px; }
+.kpi .l { font-size: 12px; color: var(--muted); }
+.kpi .v { font-family: var(--serif); font-size: 30px; font-variant-numeric: tabular-nums; margin-top: 2px; }
+.kpi .s { font-size: 12px; color: var(--muted); }
+.card { padding: 20px; }
+h2 { font-size: 17px; font-weight: 600; margin: 0 0 4px; }
+.sub { font-size: 13px; color: var(--muted); margin: 0 0 14px; }
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 22px; }
+.row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 10px 16px; }
+.chart { position: relative; }
+.chart svg { display: block; overflow: visible; }
+.chart text { fill: var(--muted); font-size: 11px; font-family: var(--sans); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--muted); margin-bottom: 10px; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+.tip { position: absolute; pointer-events: none; z-index: 10; background: var(--tip); border: 1px solid var(--border); box-shadow: 0 8px 24px rgba(0,0,0,.25);
+  border-radius: 7px; padding: 6px 10px; font-size: 12px; white-space: nowrap; opacity: 0; transition: opacity .08s; }
+.tip div:first-child { font-weight: 600; } .tip div + div { color: var(--muted); }
+.section-title { font-family: var(--serif); font-weight: 400; font-size: 26px; margin: 18px 0 0; display: flex; gap: 10px; align-items: center; }
+.section-title::before { content: ""; width: 4px; height: 1.05em; background: var(--orange); border-radius: 2px; }
+select { background: var(--panel); color: var(--fg); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; font: inherit; font-size: 13px; }
+.routes { display: grid; grid-template-columns: repeat(auto-fill, minmax(58px, 1fr)); gap: 6px; position: relative; }
+.route { aspect-ratio: 1; border-radius: 7px; background: var(--bg); border: 1px solid var(--border); display: block; transition: border-color .15s, transform .15s; }
+.route:hover { border-color: var(--orange); transform: scale(1.06); }
+.route svg { width: 100%; height: 100%; display: block; }
+.more { margin-top: 12px; }
+button { background: none; border: 1px solid var(--border); color: var(--fg); border-radius: 8px; padding: 7px 14px; font: inherit; font-size: 13px; cursor: pointer; }
+button:hover { border-color: var(--orange); color: var(--orange); }
+.records { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.rec { border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; background: var(--bg); text-decoration: none; color: inherit; display: block; }
+.rec:hover { border-color: var(--orange); }
+.rec .k { font-size: 12px; color: var(--muted); } .rec .v { font-family: var(--serif); font-size: 24px; font-variant-numeric: tabular-nums; } .rec .d { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tablewrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+th { text-align: left; color: var(--muted); font-weight: 600; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+td { padding: 8px; border-bottom: 1px solid var(--border); }
+.num { text-align: right; }
+td a { color: var(--fg); text-decoration: none; } td a:hover { color: var(--orange); }
+.edd { display: flex; align-items: baseline; gap: 18px; flex-wrap: wrap; margin-bottom: 8px; }
+.edd .big { font-size: clamp(48px, 8vw, 72px); }
+.note { color: var(--muted); font-size: 13px; } .note b { color: var(--fg); }
+footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; color: var(--muted); font-size: 12px; border-top: 1px solid var(--border); padding-top: 16px; }
+.pwr { display: inline-flex; align-items: center; gap: 6px; color: var(--orange); font-weight: 700; letter-spacing: .02em; text-decoration: none; }
+.loading { color: var(--muted); padding: 40px 0; text-align: center; }
+@media (prefers-reduced-motion: reduce) { .route, .tip { transition: none; } .route:hover { transform: none; } }
+</style>
+</head>
+<body>
+<main>
+  <header class="hero">
+    <div class="eyebrow" id="where">Strava</div>
+    <h1 id="title">Every mile, since <span id="since">—</span></h1>
+    <div><span class="big" id="k-miles">—</span><span class="big-unit">lifetime miles</span></div>
+    <p class="lede" id="lede">Loading…</p>
+  </header>
+
+  <section class="kpis">
+    <div class="kpi"><div class="l">Activities</div><div class="v" id="k-acts">—</div><div class="s">all sports</div></div>
+    <div class="kpi"><div class="l">Hours moving</div><div class="v" id="k-hours">—</div><div class="s">moving time</div></div>
+    <div class="kpi"><div class="l">Feet climbed</div><div class="v" id="k-elev">—</div><div class="s"><span id="k-everest">—</span> Everests</div></div>
+    <div class="kpi"><div class="l">Active days</div><div class="v" id="k-days">—</div><div class="s">days with an activity</div></div>
+    <div class="kpi"><div class="l">Weekly streak</div><div class="v" id="k-streak">—</div><div class="s">weeks in a row</div></div>
+    <div class="kpi"><div class="l">Ride Eddington</div><div class="v" id="k-edd">—</div><div class="s">see below</div></div>
+  </section>
+
+  <section class="card">
+    <h2>Every day on Strava</h2>
+    <p class="sub">One square per day, one row per year. Darker orange means more miles. Point at a square for details.</p>
+    <div class="chart" id="heatmap"></div>
+  </section>
+
+  <div class="two">
+    <section class="card">
+      <h2>Miles per year, by sport</h2>
+      <p class="sub">Totals above each bar.</p>
+      <div class="legend" data-legend></div>
+      <div class="chart" id="years"></div>
+    </section>
+    <section class="card">
+      <h2>When you head out</h2>
+      <p class="sub">Each dot is one activity: day of the year across, start time down, all years layered.</p>
+      <div class="legend" data-legend></div>
+      <div class="chart" id="clock"></div>
+    </section>
+  </div>
+
+  <section class="card">
+    <div class="row">
+      <div>
+        <h2>Every route</h2>
+        <p class="sub">The GPS shape of each activity, newest first. Click one to open it on Strava.</p>
+      </div>
+      <label class="note">Show
+        <select id="route-type" aria-label="Sport to show">
+          <option value="">All sports</option>
+        </select>
+      </label>
+    </div>
+    <div class="routes" id="routes"></div>
+    <div class="more"><button id="more" hidden>Show more</button></div>
+  </section>
+
+  <section class="card">
+    <h2>Ride Eddington number</h2>
+    <p class="sub">An Eddington number of E means you've ridden at least E miles on at least E different days. All bike types count, and same-day rides are added together.</p>
+    <div class="edd"><span class="big" id="e-big">—</span><span class="note" id="e-next"></span></div>
+    <div class="chart" id="edd"></div>
+  </section>
+
+  <h2 class="section-title">Highlights</h2>
+
+  <div class="two">
+    <section class="card">
+      <h2>Feet climbed, last 12 months</h2>
+      <p class="sub">Elevation gain per month, all sports.</p>
+      <div class="chart" id="climb"></div>
+    </section>
+    <section class="card">
+      <h2>Bike odometers</h2>
+      <p class="sub">Lifetime miles Strava has logged on each bike.</p>
+      <div class="chart" id="bikes"></div>
+    </section>
+  </div>
+
+  <section class="card">
+    <h2>Records</h2>
+    <p class="sub">Best single activities in the whole history. Click to open on Strava.</p>
+    <div class="records" id="records"></div>
+  </section>
+
+  <div class="two">
+    <section class="card">
+      <h2>Biggest climbing days</h2>
+      <div class="tablewrap"><table><thead><tr><th>Activity</th><th>Date</th><th class="num">Climb (ft)</th><th class="num">Miles</th></tr></thead><tbody id="t-climbs"></tbody></table></div>
+    </section>
+    <section class="card">
+      <h2>Longest days out</h2>
+      <div class="tablewrap"><table><thead><tr><th>Activity</th><th>Date</th><th>Sport</th><th class="num">Miles</th></tr></thead><tbody id="t-long"></tbody></table></div>
+    </section>
+  </div>
+
+  <footer>
+    <span id="updated">—</span>
+    <a class="pwr" href="https://www.strava.com" target="_blank" rel="noopener">POWERED BY STRAVA</a>
+  </footer>
+</main>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const GROUPS = [
+    { key: 'Ride', label: 'Ride', color: '#FC4C02', types: ['Ride', 'MountainBikeRide', 'GravelRide', 'VirtualRide', 'Velomobile', 'Handcycle'] },
+    { key: 'EBike', label: 'E-bike ride', color: '#F5A524', types: ['EBikeRide', 'EMountainBikeRide'] },
+    { key: 'Run', label: 'Run', color: '#3B82F6', types: ['Run', 'TrailRun', 'VirtualRun'] },
+    { key: 'Walk', label: 'Walk', color: '#14B8A6', types: ['Walk'] },
+    { key: 'Hike', label: 'Hike', color: '#8B5CF6', types: ['Hike'] },
+    { key: 'Other', label: 'Other', color: '#94A3B8', types: [] },
+  ];
+  const groupOf = (t) => (GROUPS.find((g) => g.types.includes(t)) || GROUPS[GROUPS.length - 1]).key;
+  const G = Object.fromEntries(GROUPS.map((g) => [g.key, g]));
+  const isBike = (a) => a.group === 'Ride' || a.group === 'EBike';
+  const NAMES = { EBikeRide: 'E-bike ride', EMountainBikeRide: 'E-mountain bike ride', MountainBikeRide: 'Mountain bike ride', GravelRide: 'Gravel ride', VirtualRide: 'Virtual ride', TrailRun: 'Trail run', VirtualRun: 'Virtual run' };
+  const pretty = (t) => NAMES[t] || (t || '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/ (\w)/g, (m, c) => ' ' + c.toLowerCase());
+  const f0 = d3.format(',.0f'), f1 = d3.format(',.1f');
+  const day = (s) => new Date(s + 'T00:00:00Z');
+  const dfmt = d3.utcFormat('%b %-d, %Y');
+  const link = (id) => 'https://www.strava.com/activities/' + encodeURIComponent(id);
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+
+  function tipFor(host) {
+    const t = el('div', 'tip'); host.appendChild(t);
+    return {
+      show(lines, ev) {
+        t.replaceChildren(...lines.map((s) => el('div', null, s)));
+        t.style.opacity = '1';
+        const r = host.getBoundingClientRect();
+        let x = ev.clientX - r.left + 14; const y = ev.clientY - r.top + 14;
+        if (x + t.offsetWidth > host.clientWidth) x = Math.max(0, ev.clientX - r.left - t.offsetWidth - 14);
+        t.style.left = x + 'px'; t.style.top = y + 'px';
+      },
+      hide() { t.style.opacity = '0'; },
+    };
+  }
+
+  function decode(str) {
+    let i = 0, lat = 0, lng = 0; const pts = [];
+    while (i < str.length) {
+      let b, s = 0, r = 0;
+      do { b = str.charCodeAt(i++) - 63; r |= (b & 31) << s; s += 5; } while (b >= 32 && i < str.length);
+      lat += (r & 1) ? ~(r >> 1) : (r >> 1); s = 0; r = 0;
+      do { b = str.charCodeAt(i++) - 63; r |= (b & 31) << s; s += 5; } while (b >= 32 && i < str.length);
+      lng += (r & 1) ? ~(r >> 1) : (r >> 1);
+      pts.push([lat / 1e5, lng / 1e5]);
+    }
+    return pts;
+  }
+
+  document.querySelectorAll('[data-legend]').forEach((lg) => {
+    GROUPS.forEach((g) => { const s = el('span'); const i = el('i'); i.style.background = g.color; s.append(i, g.label); lg.appendChild(s); });
+  });
+
+  fetch('data.json', { cache: 'no-cache' }).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(init).catch((e) => {
+    $('lede').textContent = 'Couldn’t load activity data (' + e.message + '). The nightly build may not have run yet.';
+  });
+
+  function init(data) {
+    const acts = data.activities.map((a) => ({ ...a, group: groupOf(a.type) }));
+    const bikes = data.bikes || [];
+    if (data.athlete && data.athlete.city) $('where').textContent = 'Strava · ' + [data.athlete.city, data.athlete.state].filter(Boolean).join(', ');
+    if (data.athlete && data.athlete.firstname) document.title = data.athlete.firstname + '’s Strava';
+    $('updated').textContent = 'Updated ' + d3.timeFormat('%b %-d, %Y at %-I:%M %p')(new Date(data.generated_at));
+    if (!acts.length) { $('lede').textContent = 'No activities yet.'; return; }
+
+    // ---- Headline numbers ----
+    const sum = (arr, k) => arr.reduce((s, a) => s + (Number(a[k]) || 0), 0);
+    const totalMiles = sum(acts, 'miles');
+    const daysSet = new Set(acts.map((a) => a.date));
+    const elev = sum(acts, 'elev_ft');
+    $('since').textContent = d3.utcFormat('%Y')(day(acts[0].date));
+    $('k-miles').textContent = f0(totalMiles);
+    $('k-acts').textContent = f0(acts.length);
+    $('k-hours').textContent = f0(sum(acts, 'moving_s') / 3600);
+    $('k-elev').textContent = f0(elev);
+    $('k-everest').textContent = f1(elev / 29032);
+    $('k-days').textContent = f0(daysSet.size);
+
+    // Weekly streak (weeks start Monday; current week counts once it has an activity)
+    const weekKey = (d) => d3.utcMonday.floor(d).toISOString().slice(0, 10);
+    const weeks = new Set(acts.map((a) => weekKey(day(a.date))));
+    const todayUTC = new Date(Date.UTC(new Date().getFullYear(), new Date().getMonth(), new Date().getDate()));
+    let w = d3.utcMonday.floor(todayUTC); let streak = 0;
+    if (!weeks.has(w.toISOString().slice(0, 10))) w = d3.utcMonday.offset(w, -1);
+    while (weeks.has(w.toISOString().slice(0, 10))) { streak++; w = d3.utcMonday.offset(w, -1); }
+    $('k-streak').textContent = f0(streak);
+
+    // Year to date vs last year
+    const now = new Date(); const y = now.getFullYear();
+    const md = String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
+    const ytd = sum(acts.filter((a) => a.date.startsWith(y + '-')), 'miles');
+    const lytd = sum(acts.filter((a) => a.date.startsWith((y - 1) + '-') && a.date.slice(5) <= md), 'miles');
+    const bikeYtd = sum(acts.filter((a) => a.date.startsWith(y + '-') && isBike(a)), 'miles');
+    const lede = $('lede'); lede.replaceChildren();
+    const b = (t) => el('b', null, t);
+    lede.append(b(f0(ytd)), ' miles so far in ' + y);
+    if (lytd > 0) {
+      const pct = Math.round((ytd - lytd) / lytd * 100);
+      lede.append(', ', b(Math.abs(pct) + '%'), (pct >= 0 ? ' ahead of ' : ' behind ') + 'the same point last year (' + f0(lytd) + ' mi).');
+    } else lede.append('.');
+    if (ytd > 0) lede.append(' Bikes account for ', b(Math.round(bikeYtd / ytd * 100) + '%'), ' of this year’s miles.');
+
+    // ---- Eddington ----
+    const bikeDays = new Map();
+    acts.filter(isBike).forEach((a) => bikeDays.set(a.date, (bikeDays.get(a.date) || 0) + a.miles));
+    const dv = [...bikeDays.values()].sort((a, b2) => b2 - a);
+    let E = 0; while (E < dv.length && dv[E] >= E + 1) E++;
+    const need = E + 1 - dv.filter((x) => x >= E + 1).length;
+    $('k-edd').textContent = E; $('e-big').textContent = E;
+    $('e-next').replaceChildren('To reach ', b(String(E + 1)), ', you need ', b(String(need)), ' more ' + (need === 1 ? 'day' : 'days') + ' of ' + (E + 1) + '+ miles.');
+
+    const draws = [];
+    const draw = (fn) => { draws.push(fn); fn(); };
+
+    // ---- Heatmap ----
+    const daily = new Map();
+    acts.forEach((a) => { const d = daily.get(a.date) || { miles: 0, names: [], groups: new Set() }; d.miles += a.miles; d.names.push(a.name); d.groups.add(a.group); daily.set(a.date, d); });
+    const dailyMiles = [...daily.values()].map((d) => d.miles).sort(d3.ascending);
+    const cap = Math.max(1, d3.quantile(dailyMiles, 0.95));
+    draw(() => {
+      const host = $('heatmap'); host.replaceChildren();
+      const years = d3.range(Number(acts[0].date.slice(0, 4)), y + 1).reverse();
+      const W = host.clientWidth, labelW = 38, cell = Math.max(4, Math.min(15, Math.floor((W - labelW) / 54))), gap = cell >= 8 ? 2 : 1;
+      const rowH = cell * 7 + 12, top = 16, H = top + years.length * rowH;
+      const svg = d3.select(host).append('svg').attr('width', W).attr('height', H).attr('role', 'img').attr('aria-label', 'Calendar heatmap of miles per day');
+      const months = d3.utcMonths(new Date(Date.UTC(2001, 0, 1)), new Date(Date.UTC(2002, 0, 1)));
+      svg.append('g').selectAll('text').data(months).join('text').attr('x', (m) => labelW + d3.utcSunday.count(d3.utcYear(m), m) * cell).attr('y', 10)
+        .text((m) => (cell >= 8 ? d3.utcFormat('%b')(m) : d3.utcFormat('%b')(m)[0]));
+      const tip = tipFor(host);
+      years.forEach((yr, i) => {
+        const g = svg.append('g').attr('transform', `translate(0,${top + i * rowH})`);
+        const tot = sum(acts.filter((a) => a.date.startsWith(yr + '-')), 'miles');
+        g.append('text').attr('x', 0).attr('y', cell * 3.5 + 4).text(yr);
+        const start = new Date(Date.UTC(yr, 0, 1));
+        g.selectAll('rect').data(d3.utcDays(start, new Date(Date.UTC(yr + 1, 0, 1)))).join('rect')
+          .attr('x', (d) => labelW + d3.utcSunday.count(start, d) * cell).attr('y', (d) => d.getUTCDay() * cell)
+          .attr('width', cell - gap).attr('height', cell - gap).attr('rx', cell > 8 ? 2 : 1)
+          .attr('fill', (d) => (daily.has(d.toISOString().slice(0, 10)) ? 'var(--orange)' : 'var(--empty)'))
+          .attr('fill-opacity', (d) => { const r = daily.get(d.toISOString().slice(0, 10)); return r ? 0.25 + 0.75 * Math.min(1, Math.sqrt(r.miles / cap)) : 1; })
+          .on('pointermove', (ev, d) => { const r = daily.get(d.toISOString().slice(0, 10)); tip.show(r ? [dfmt(d), f1(r.miles) + ' mi', r.names.slice(0, 3).join(' · ')] : [dfmt(d), 'Rest day', yr + ' total: ' + f0(tot) + ' mi'], ev); })
+          .on('pointerleave', tip.hide);
+      });
+    });
+
+    // ---- Miles per year ----
+    const years = d3.range(Number(acts[0].date.slice(0, 4)), y + 1);
+    const byYear = years.map((yr) => { const r = { year: yr, total: 0 }; GROUPS.forEach((g) => (r[g.key] = 0)); return r; });
+    acts.forEach((a) => { const r = byYear[Number(a.date.slice(0, 4)) - years[0]]; r[a.group] += a.miles; r.total += a.miles; });
+    draw(() => {
+      const host = $('years'); host.replaceChildren();
+      const W = host.clientWidth, H = 270, m = { t: 20, r: 4, b: 22, l: 4 };
+      const x = d3.scaleBand().domain(years).range([m.l, W - m.r]).padding(0.2);
+      const yS = d3.scaleLinear().domain([0, d3.max(byYear, (r) => r.total) || 1]).nice().range([H - m.b, m.t]);
+      const svg = d3.select(host).append('svg').attr('width', W).attr('height', H).attr('role', 'img').attr('aria-label', 'Miles per year by sport');
+      const tip = tipFor(host);
+      svg.append('g').selectAll('g').data(d3.stack().keys(GROUPS.map((g) => g.key))(byYear)).join('g').attr('fill', (s) => G[s.key].color)
+        .selectAll('rect').data((s) => s.map((d) => Object.assign(d, { key: s.key }))).join('rect')
+        .attr('x', (d) => x(d.data.year)).attr('width', x.bandwidth()).attr('y', (d) => yS(d[1])).attr('height', (d) => Math.max(0, yS(d[0]) - yS(d[1])))
+        .on('pointermove', (ev, d) => tip.show([String(d.data.year), G[d.key].label + ': ' + f0(d.data[d.key]) + ' mi', 'Total: ' + f0(d.data.total) + ' mi'], ev))
+        .on('pointerleave', tip.hide);
+      svg.append('g').selectAll('text').data(byYear).join('text').attr('text-anchor', 'middle')
+        .attr('x', (r) => x(r.year) + x.bandwidth() / 2).attr('y', (r) => yS(r.total) - 5).text((r) => (x.bandwidth() > 28 && r.total ? f0(r.total) : ''));
+      svg.append('g').attr('transform', `translate(0,${H - m.b})`).call(d3.axisBottom(x).tickSize(0).tickPadding(6).tickFormat((v) => (x.bandwidth() > 26 ? v : "'" + String(v).slice(2))))
+        .call((g) => g.select('.domain').remove());
+    });
+
+    // ---- Time of day ----
+    draw(() => {
+      const host = $('clock'); host.replaceChildren();
+      const W = host.clientWidth, H = 290, m = { t: 8, r: 6, b: 22, l: 36 };
+      const x = d3.scaleLinear().domain([0, 366]).range([m.l, W - m.r]);
+      const yS = d3.scaleLinear().domain([0, 24]).range([m.t, H - m.b]);
+      const svg = d3.select(host).append('svg').attr('width', W).attr('height', H).attr('role', 'img').attr('aria-label', 'Start time of each activity by day of year');
+      svg.append('g').selectAll('line').data([6, 12, 18]).join('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', yS).attr('y2', yS).attr('stroke', 'var(--grid)');
+      const tip = tipFor(host);
+      const doy = (s) => d3.utcDay.count(d3.utcYear(day(s)), day(s));
+      svg.append('g').selectAll('circle').data(acts).join('circle').attr('cx', (a) => x(doy(a.date))).attr('cy', (a) => yS(a.hour)).attr('r', 2.6)
+        .attr('fill', (a) => G[a.group].color).attr('fill-opacity', 0.7)
+        .on('pointermove', (ev, a) => tip.show([a.name, dfmt(day(a.date)) + ' · ' + d3.timeFormat('%-I:%M %p')(new Date(2000, 0, 1, Math.floor(a.hour), Math.round((a.hour % 1) * 60))), pretty(a.type) + ' · ' + f1(a.miles) + ' mi'], ev))
+        .on('pointerleave', tip.hide);
+      svg.append('g').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(yS).tickValues([0, 6, 12, 18, 24]).tickSize(0).tickPadding(6).tickFormat((h) => ({ 0: '12a', 6: '6a', 12: 'noon', 18: '6p', 24: '12a' }[h])))
+        .call((g) => g.select('.domain').remove());
+      const ms = d3.utcMonths(new Date(Date.UTC(2001, 0, 1)), new Date(Date.UTC(2002, 0, 1))).filter((d, i) => i % (W < 440 ? 3 : 1) === 0);
+      svg.append('g').attr('transform', `translate(0,${H - m.b})`).call(d3.axisBottom(x).tickValues(ms.map((d) => d3.utcDay.count(d3.utcYear(d), d) + 15)).tickSize(0).tickPadding(6)
+        .tickFormat((v) => d3.utcFormat('%b')(d3.utcDay.offset(new Date(Date.UTC(2001, 0, 1)), v)))).call((g) => g.select('.domain').remove());
+    });
+
+    // ---- Route grid ----
+    const withRoutes = acts.filter((a) => a.polyline && a.polyline.length > 4).slice().reverse();
+    const sel = $('route-type');
+    GROUPS.filter((g) => withRoutes.some((a) => a.group === g.key)).forEach((g) => sel.appendChild(new Option(g.label + 's', g.key)));
+    const PAGE = 360; let limit = PAGE;
+    const ns = 'http://www.w3.org/2000/svg';
+    const routesHost = $('routes'); const routeTip = tipFor(routesHost);
+    function drawRoutes() {
+      const list = withRoutes.filter((a) => !sel.value || a.group === sel.value);
+      routesHost.querySelectorAll('.route').forEach((n) => n.remove());
+      const frag = document.createDocumentFragment();
+      list.slice(0, limit).forEach((a) => {
+        const pts = decode(a.polyline); if (pts.length < 2) return;
+        const lat0 = d3.mean(pts, (p) => p[0]) * Math.PI / 180;
+        const xy = pts.map((p) => [p[1] * Math.cos(lat0), -p[0]]);
+        const [x0, x1] = d3.extent(xy, (p) => p[0]), [y0, y1] = d3.extent(xy, (p) => p[1]);
+        const s = 82 / (Math.max(x1 - x0, y1 - y0) || 1e-6), ox = 50 - ((x0 + x1) / 2) * s, oy = 50 - ((y0 + y1) / 2) * s;
+        const link_ = el('a', 'route'); link_.href = link(a.id); link_.target = '_blank'; link_.rel = 'noopener';
+        link_.setAttribute('aria-label', a.name + ', ' + a.date);
+        const svg = document.createElementNS(ns, 'svg'); svg.setAttribute('viewBox', '0 0 100 100');
+        const path = document.createElementNS(ns, 'path');
+        path.setAttribute('d', 'M' + xy.map((p) => (p[0] * s + ox).toFixed(1) + ',' + (p[1] * s + oy).toFixed(1)).join('L'));
+        path.setAttribute('fill', 'none'); path.setAttribute('stroke', G[a.group].color); path.setAttribute('stroke-width', '2.6');
+        path.setAttribute('stroke-linejoin', 'round'); path.setAttribute('stroke-linecap', 'round');
+        svg.appendChild(path); link_.appendChild(svg);
+        link_.addEventListener('pointermove', (ev) => routeTip.show([a.name, dfmt(day(a.date)), pretty(a.type) + ' · ' + f1(a.miles) + ' mi'], ev));
+        link_.addEventListener('pointerleave', routeTip.hide);
+        frag.appendChild(link_);
+      });
+      routesHost.prepend(frag);
+      const left = list.length - Math.min(limit, list.length);
+      $('more').hidden = left <= 0; $('more').textContent = 'Show ' + f0(Math.min(PAGE, left)) + ' more of ' + f0(left);
+    }
+    sel.addEventListener('change', () => { limit = PAGE; drawRoutes(); });
+    $('more').addEventListener('click', () => { limit += PAGE; drawRoutes(); });
+    drawRoutes();
+
+    // ---- Eddington chart ----
+    draw(() => {
+      const host = $('edd'); host.replaceChildren();
+      const maxN = Math.max(15, E * 2 + 5);
+      const rows = d3.range(1, maxN + 1).map((n) => ({ n, days: dv.filter((v) => v >= n).length }));
+      const W = host.clientWidth, H = 230, m = { t: 10, r: 6, b: 26, l: 38 };
+      const x = d3.scaleBand().domain(rows.map((r) => r.n)).range([m.l, W - m.r]).padding(0.15);
+      const yS = d3.scaleLinear().domain([0, Math.max(maxN, Math.min(d3.max(rows, (r) => r.days), maxN * 2))]).nice().range([H - m.b, m.t]).clamp(true);
+      const svg = d3.select(host).append('svg').attr('width', W).attr('height', H).attr('role', 'img').attr('aria-label', 'Ride days at or above each distance');
+      svg.append('g').selectAll('line').data(yS.ticks(4)).join('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', yS).attr('y2', yS).attr('stroke', 'var(--grid)');
+      const tip = tipFor(host);
+      svg.append('g').selectAll('rect').data(rows).join('rect').attr('x', (r) => x(r.n)).attr('width', x.bandwidth()).attr('y', (r) => yS(r.days)).attr('height', (r) => yS(0) - yS(r.days)).attr('rx', 1.5)
+        .attr('fill', (r) => (r.n === E ? 'var(--orange)' : r.days >= r.n ? 'rgba(252,76,2,.45)' : 'var(--empty)'))
+        .on('pointermove', (ev, r) => tip.show([r.n + '+ miles', f0(r.days) + ' days' + (r.days > yS.domain()[1] ? ' (bar cut off)' : '')], ev)).on('pointerleave', tip.hide);
+      svg.append('path').attr('d', d3.line()(rows.map((r) => [x(r.n) + x.bandwidth() / 2, yS(r.n)]))).attr('fill', 'none').attr('stroke', 'var(--fg)').attr('stroke-dasharray', '4 3').attr('stroke-width', 1.4);
+      const step = Math.ceil(rows.length / Math.max(4, Math.floor(W / 44)));
+      svg.append('g').attr('transform', `translate(0,${H - m.b})`).call(d3.axisBottom(x).tickValues(rows.filter((r) => r.n === E || (r.n % step === 0 && Math.abs(r.n - E) >= step)).map((r) => r.n)).tickSize(0).tickPadding(6).tickFormat((v) => v + ' mi'))
+        .call((g) => g.select('.domain').remove());
+      svg.append('g').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(yS).ticks(4).tickSize(0).tickPadding(6)).call((g) => g.select('.domain').remove());
+    });
+
+    // ---- Climbing per month ----
+    const monthKeys = d3.range(11, -1, -1).map((i) => new Date(Date.UTC(now.getFullYear(), now.getMonth() - i, 1)).toISOString().slice(0, 7));
+    const monthly = monthKeys.map((k) => { const r = acts.filter((a) => a.date.startsWith(k)); return { k, ft: sum(r, 'elev_ft'), mi: sum(r, 'miles'), n: r.length }; });
+    draw(() => {
+      const host = $('climb'); host.replaceChildren();
+      const W = host.clientWidth, H = 230, m = { t: 18, r: 2, b: 22, l: 2 };
+      const x = d3.scaleBand().domain(monthKeys).range([m.l, W - m.r]).padding(0.2);
+      const yS = d3.scaleLinear().domain([0, d3.max(monthly, (r) => r.ft) || 1]).nice().range([H - m.b, m.t]);
+      const svg = d3.select(host).append('svg').attr('width', W).attr('height', H).attr('role', 'img').attr('aria-label', 'Feet climbed per month');
+      const tip = tipFor(host);
+      const ml = (k) => d3.utcFormat('%b')(new Date(k + '-01T00:00:00Z'));
+      svg.append('g').selectAll('rect').data(monthly).join('rect').attr('x', (r) => x(r.k)).attr('width', x.bandwidth()).attr('y', (r) => yS(r.ft)).attr('height', (r) => yS(0) - yS(r.ft)).attr('rx', 2).attr('fill', 'var(--orange)')
+        .on('pointermove', (ev, r) => tip.show([d3.utcFormat('%B %Y')(new Date(r.k + '-01T00:00:00Z')), f0(r.ft) + ' ft climbed', f0(r.mi) + ' mi · ' + r.n + ' activities'], ev)).on('pointerleave', tip.hide);
+      svg.append('g').selectAll('text').data(monthly).join('text').attr('text-anchor', 'middle').attr('x', (r) => x(r.k) + x.bandwidth() / 2).attr('y', (r) => yS(r.ft) - 4)
+        .text((r) => (x.bandwidth() > 30 && r.ft ? d3.format('.2~s')(r.ft) : ''));
+      svg.append('g').attr('transform', `translate(0,${H - m.b})`).call(d3.axisBottom(x).tickSize(0).tickPadding(6).tickFormat((k) => (x.bandwidth() > 20 ? ml(k) : ml(k)[0]))).call((g) => g.select('.domain').remove());
+    });
+
+    // ---- Bikes ----
+    const bikeRows = bikes.filter((bk) => bk.miles > 0).sort((a, b2) => b2.miles - a.miles);
+    draw(() => {
+      const host = $('bikes'); host.replaceChildren();
+      if (!bikeRows.length) { host.appendChild(el('div', 'note', 'No bikes on this Strava account.')); return; }
+      const W = host.clientWidth, barH = 26, gap = 16, m = { r: 74, l: 96 };
+      const H = bikeRows.length * (barH + gap);
+      const x = d3.scaleLinear().domain([0, d3.max(bikeRows, (r) => r.miles)]).range([m.l, W - m.r]);
+      const svg = d3.select(host).append('svg').attr('width', W).attr('height', H).attr('role', 'img').attr('aria-label', 'Lifetime miles per bike');
+      const g = svg.selectAll('g').data(bikeRows).join('g').attr('transform', (r, i) => `translate(0,${i * (barH + gap)})`);
+      g.append('text').attr('y', barH / 2).text((r) => r.name).attr('fill', 'var(--fg)').style('font-size', '13px');
+      g.append('text').attr('y', barH / 2 + 15).text((r) => ({ 1: 'Mountain', 2: 'Cross', 3: 'Road', 4: 'Time trial', 5: 'Gravel' }[r.frame_type] || '') + (r.retired ? ' · retired' : ''));
+      g.append('rect').attr('x', m.l).attr('height', barH).attr('rx', 5).attr('width', W - m.r - m.l).attr('fill', 'var(--empty)');
+      g.append('rect').attr('x', m.l).attr('height', barH).attr('rx', 5).attr('width', (r) => Math.max(3, x(r.miles) - m.l)).attr('fill', 'var(--orange)');
+      g.append('text').attr('x', W - m.r + 8).attr('y', barH / 2 + 4).text((r) => f0(r.miles) + ' mi').attr('fill', 'var(--fg)');
+    });
+
+    // ---- Records ----
+    const best = (arr, k) => arr.reduce((m2, a) => (!m2 || (a[k] || 0) > (m2[k] || 0) ? a : m2), null);
+    const recs = [
+      ['Longest ride', best(acts.filter(isBike), 'miles'), (a) => f1(a.miles) + ' mi'],
+      ['Longest run', best(acts.filter((a) => a.group === 'Run'), 'miles'), (a) => f1(a.miles) + ' mi'],
+      ['Longest hike', best(acts.filter((a) => a.group === 'Hike'), 'miles'), (a) => f1(a.miles) + ' mi'],
+      ['Most climbing', best(acts, 'elev_ft'), (a) => f0(a.elev_ft) + ' ft'],
+      ['Fastest ride (10+ mi, no e-bike)', best(acts.filter((a) => a.group === 'Ride' && a.miles >= 10 && !a.trainer), 'avg_mph'), (a) => f1(a.avg_mph) + ' mph avg'],
+      ['Longest time out', best(acts, 'moving_s'), (a) => d3.format('d')(Math.floor(a.moving_s / 3600)) + 'h ' + String(Math.round((a.moving_s % 3600) / 60)).padStart(2, '0') + 'm moving'],
+      ['Most kudos', best(acts, 'kudos'), (a) => f0(a.kudos) + ' kudos'],
+    ].filter((r) => r[1] && (r[1].miles || r[1].elev_ft || r[1].kudos));
+    const recHost = $('records');
+    recs.forEach(([label, a, fmt]) => {
+      const c = el('a', 'rec'); c.href = link(a.id); c.target = '_blank'; c.rel = 'noopener';
+      c.append(el('div', 'k', label), el('div', 'v', fmt(a)), el('div', 'd', a.name + ' · ' + dfmt(day(a.date))));
+      recHost.appendChild(c);
+    });
+
+    // ---- Tables ----
+    function table(id, rows, cols) {
+      const tb = $(id);
+      rows.forEach((a) => {
+        const tr = el('tr');
+        cols.forEach((c) => {
+          const td = el('td');
+          if (c === 'name') { const l = el('a', null, a.name); l.href = link(a.id); l.target = '_blank'; l.rel = 'noopener'; td.appendChild(l); }
+          else if (c === 'date') td.textContent = dfmt(day(a.date));
+          else if (c === 'type') td.textContent = pretty(a.type);
+          else { td.className = 'num'; td.textContent = c === 'miles' ? f1(a.miles) : f0(a[c]); }
+          tr.appendChild(td);
+        });
+        tb.appendChild(tr);
+      });
+    }
+    table('t-climbs', acts.slice().sort((a, b2) => b2.elev_ft - a.elev_ft).slice(0, 8), ['name', 'date', 'elev_ft', 'miles']);
+    table('t-long', acts.slice().sort((a, b2) => b2.miles - a.miles).slice(0, 8), ['name', 'date', 'type', 'miles']);
+
+    let lastW = window.innerWidth;
+    window.addEventListener('resize', () => { if (Math.abs(window.innerWidth - lastW) < 20) return; lastW = window.innerWidth; draws.forEach((f) => f()); });
+  }
+})();
+</script>
+</body>
+</html>
