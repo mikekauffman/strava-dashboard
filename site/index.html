@@ -68,6 +68,12 @@ table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-nu
 th { text-align: left; color: var(--muted); font-weight: 600; padding: 6px 8px; border-bottom: 1px solid var(--border); }
 td { padding: 8px; border-bottom: 1px solid var(--border); }
 .num { text-align: right; }
+.boards { align-items: start; grid-template-columns: repeat(auto-fit, minmax(min(100%, 470px), 1fr)); }
+.board td, .board th { white-space: nowrap; }
+.board .sub { margin-bottom: 8px; }
+td.rank { color: var(--muted); width: 2.2em; }
+td.key, th.key { color: var(--orange); font-weight: 600; }
+td.name { max-width: 210px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 td a { color: var(--fg); text-decoration: none; } td a:hover { color: var(--orange); }
 .edd { display: flex; align-items: baseline; gap: 18px; flex-wrap: wrap; margin-bottom: 8px; }
 .edd .big { font-size: clamp(48px, 8vw, 72px); }
@@ -161,14 +167,41 @@ footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10
     <div class="records" id="records"></div>
   </section>
 
-  <div class="two">
-    <section class="card">
-      <h2>Biggest climbing days</h2>
-      <div class="tablewrap"><table><thead><tr><th>Activity</th><th>Date</th><th class="num">Climb (ft)</th><th class="num">Miles</th></tr></thead><tbody id="t-climbs"></tbody></table></div>
+  <h2 class="section-title">Leaderboards</h2>
+  <div class="two boards">
+    <section class="card board" data-board="rides">
+      <h2>Longest rides</h2>
+      <p class="sub">All bikes, including e-bikes and mountain bikes.</p>
+      <div class="tablewrap"><table><thead></thead><tbody></tbody></table></div>
+      <div class="more"><button type="button" hidden></button></div>
     </section>
-    <section class="card">
+    <section class="card board" data-board="runs">
+      <h2>Longest runs</h2>
+      <p class="sub">Road, trail and treadmill runs.</p>
+      <div class="tablewrap"><table><thead></thead><tbody></tbody></table></div>
+      <div class="more"><button type="button" hidden></button></div>
+    </section>
+    <section class="card board" data-board="hikes">
+      <h2>Longest hikes</h2>
+      <div class="tablewrap"><table><thead></thead><tbody></tbody></table></div>
+      <div class="more"><button type="button" hidden></button></div>
+    </section>
+    <section class="card board" data-board="walks">
+      <h2>Longest walks</h2>
+      <div class="tablewrap"><table><thead></thead><tbody></tbody></table></div>
+      <div class="more"><button type="button" hidden></button></div>
+    </section>
+    <section class="card board" data-board="climbs">
+      <h2>Biggest climbing days</h2>
+      <p class="sub">Most elevation gain in one activity, any sport.</p>
+      <div class="tablewrap"><table><thead></thead><tbody></tbody></table></div>
+      <div class="more"><button type="button" hidden></button></div>
+    </section>
+    <section class="card board" data-board="all">
       <h2>Longest days out</h2>
-      <div class="tablewrap"><table><thead><tr><th>Activity</th><th>Date</th><th>Sport</th><th class="num">Miles</th></tr></thead><tbody id="t-long"></tbody></table></div>
+      <p class="sub">Every sport, by distance.</p>
+      <div class="tablewrap"><table><thead></thead><tbody></tbody></table></div>
+      <div class="more"><button type="button" hidden></button></div>
     </section>
   </div>
 
@@ -478,23 +511,55 @@ footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10
     });
 
     // ---- Tables ----
-    function table(id, rows, cols) {
-      const tb = $(id);
-      rows.forEach((a) => {
-        const tr = el('tr');
-        cols.forEach((c) => {
-          const td = el('td');
-          if (c === 'name') { const l = el('a', null, a.name); l.href = link(a.id); l.target = '_blank'; l.rel = 'noopener'; td.appendChild(l); }
-          else if (c === 'date') td.textContent = dfmt(day(a.date));
-          else if (c === 'type') td.textContent = pretty(a.type);
-          else { td.className = 'num'; td.textContent = c === 'miles' ? f1(a.miles) : f0(a[c]); }
-          tr.appendChild(td);
+    const hm = (sec) => { const h = Math.floor(sec / 3600), m2 = Math.round((sec % 3600) / 60); return h ? h + 'h ' + String(m2).padStart(2, '0') + 'm' : m2 + 'm'; };
+    const SHORT = { EBikeRide: 'E-bike', EMountainBikeRide: 'E-MTB', MountainBikeRide: 'MTB', GravelRide: 'Gravel', VirtualRide: 'Virtual', TrailRun: 'Trail run', VirtualRun: 'Treadmill' };
+    const COLS = {
+      rank: ['#', 'rank', null],
+      name: ['Activity', 'name', null],
+      date: ['Date', '', (a) => d3.utcFormat('%b %-d, %Y')(day(a.date))],
+      type: ['Sport', '', (a) => SHORT[a.type] || pretty(a.type)],
+      miles: ['Miles', 'num', (a) => f1(a.miles)],
+      time: ['Moving', 'num', (a) => hm(a.moving_s || 0)],
+      elev_ft: ['Climb (ft)', 'num', (a) => f0(a.elev_ft)],
+    };
+    const BOARDS = {
+      rides: { filter: isBike, key: 'miles', cols: ['rank', 'name', 'date', 'type', 'miles', 'time'] },
+      runs: { filter: (a) => a.group === 'Run', key: 'miles', cols: ['rank', 'name', 'date', 'miles', 'time', 'elev_ft'] },
+      hikes: { filter: (a) => a.group === 'Hike', key: 'miles', cols: ['rank', 'name', 'date', 'miles', 'time', 'elev_ft'] },
+      walks: { filter: (a) => a.group === 'Walk', key: 'miles', cols: ['rank', 'name', 'date', 'miles', 'time', 'elev_ft'] },
+      climbs: { filter: () => true, key: 'elev_ft', cols: ['rank', 'name', 'date', 'type', 'elev_ft', 'miles'] },
+      all: { filter: () => true, key: 'miles', cols: ['rank', 'name', 'date', 'type', 'miles', 'time'] },
+    };
+    const FIRST = 10, STEP = 15;
+    document.querySelectorAll('.board').forEach((card) => {
+      const cfg = BOARDS[card.dataset.board]; if (!cfg) return;
+      const rows = acts.filter((a) => cfg.filter(a) && (a[cfg.key] || 0) > 0).sort((a, b2) => b2[cfg.key] - a[cfg.key]);
+      if (!rows.length) { card.hidden = true; return; }
+      const tr = el('tr');
+      cfg.cols.forEach((c) => { const th = el('th', (COLS[c][1] === 'num' ? 'num ' : '') + (c === cfg.key ? 'key' : ''), COLS[c][0]); tr.appendChild(th); });
+      card.querySelector('thead').appendChild(tr);
+      const tb = card.querySelector('tbody'), btn = card.querySelector('button');
+      let shown = 0;
+      const render = (n) => {
+        rows.slice(shown, n).forEach((a, i) => {
+          const row = el('tr');
+          cfg.cols.forEach((c) => {
+            const td = el('td', [COLS[c][1], c === cfg.key ? 'key' : ''].filter(Boolean).join(' '));
+            if (c === 'rank') td.textContent = shown + i + 1;
+            else if (c === 'name') { const l = el('a', null, a.name); l.href = link(a.id); l.target = '_blank'; l.rel = 'noopener'; l.title = a.name; td.appendChild(l); }
+            else td.textContent = COLS[c][2](a);
+            row.appendChild(td);
+          });
+          tb.appendChild(row);
         });
-        tb.appendChild(tr);
-      });
-    }
-    table('t-climbs', acts.slice().sort((a, b2) => b2.elev_ft - a.elev_ft).slice(0, 8), ['name', 'date', 'elev_ft', 'miles']);
-    table('t-long', acts.slice().sort((a, b2) => b2.miles - a.miles).slice(0, 8), ['name', 'date', 'type', 'miles']);
+        shown = Math.min(n, rows.length);
+        const left = rows.length - shown;
+        btn.hidden = left <= 0;
+        btn.textContent = 'Show ' + Math.min(STEP, left) + ' more · ' + f0(left) + ' left';
+      };
+      btn.addEventListener('click', () => render(shown + STEP));
+      render(FIRST);
+    });
 
     let lastW = window.innerWidth;
     window.addEventListener('resize', () => { if (Math.abs(window.innerWidth - lastW) < 20) return; lastW = window.innerWidth; draws.forEach((f) => f()); });
