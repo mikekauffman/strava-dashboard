@@ -53,3 +53,12 @@ npx serve site
 - Everything in `data.json` is public to anyone with the site's link: activity names, dates, distances, times, elevation, kudos, route lines and bike mileage.
 - With the `activity:read` scope in step 2, the site includes only activities that are visible to Everyone or Followers on Strava, and it respects your Strava privacy zones. To include "Only You" activities and untrimmed routes too, use `activity:read_all` instead.
 - The footer carries the "Powered by Strava" credit that Strava's API brand guidelines ask for.
+
+## Instant updates (Strava webhook)
+`webhook/` holds a Cloudflare Worker. When Strava sends it an activity event (an activity created, edited or deleted), it triggers the deploy workflow, so the site updates within about a minute of an upload. The nightly run stays on as a backup.
+
+Setup, once:
+1. Create a fine-grained GitHub token at <https://github.com/settings/personal-access-tokens/new>. Limit it to this repo, and give it **Actions: Read and write** and **Secrets: Read and write**.
+2. From the repo root, run `bash webhook/setup.sh` and paste the token and your Strava client secret when asked. The script deploys the Worker, stores its secrets, saves the token as `GH_PAT`, and registers the Worker with Strava.
+
+To see events arrive, run `cd webhook && npx wrangler tail`.

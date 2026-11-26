@@ -1,0 +1,12 @@
+name = "strava-dashboard-webhook"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[vars]
+GITHUB_REPO = "mikekauffman/strava-dashboard"
+WORKFLOW_FILE = "deploy.yml"
+ATHLETE_ID = "4469450"
+
+[observability]
+enabled = true
